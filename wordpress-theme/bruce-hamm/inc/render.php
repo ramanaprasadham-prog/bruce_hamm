@@ -76,6 +76,13 @@ function bruce_hamm_should_replace_lessons($content)
     return strlen($plain) < 400;
 }
 
+function bruce_hamm_music_content_duplicates_albums($content)
+{
+    $content = (string) $content;
+
+    return strpos($content, 'wp:audio') !== false || strpos($content, 'wp-block-audio') !== false;
+}
+
 function bruce_hamm_content_without_video_embeds($content)
 {
     $content = (string) $content;
@@ -184,6 +191,9 @@ function bruce_hamm_render_optional_intro()
         $raw = bruce_hamm_content_without_video_embeds($raw);
     }
     if (is_page('events') && strcasecmp(bruce_hamm_plain_text($raw), 'Coming Soon') === 0) {
+        return;
+    }
+    if (is_page('music') && bruce_hamm_music_content_duplicates_albums($raw)) {
         return;
     }
     if (bruce_hamm_is_placeholder_content($raw)) {

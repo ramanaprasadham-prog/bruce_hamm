@@ -182,6 +182,23 @@ describe('searchSite', () => {
     expect(results[0].snippet.toLowerCase()).toContain('todi');
   });
 
+  it('cuts a long page down to the sentence around the match', () => {
+    const pages = [
+      {
+        title: 'Music',
+        url: 'music.html',
+        snippet: 'Listen to the recordings.',
+        keywords: '',
+        text: `${'opening '.repeat(40)}Rag Bilaskhani Todi appears in the middle of the notes. ${'closing '.repeat(40)}`,
+      },
+    ];
+
+    const snippet = searchSite('todi', pages)[0].snippet;
+    expect(snippet.startsWith('…')).toBe(true);
+    expect(snippet.endsWith('…')).toBe(true);
+    expect(snippet.toLowerCase()).toContain('todi');
+  });
+
   it('requires every word to appear on the same page', () => {
     const pages = [
       {
@@ -292,6 +309,18 @@ describe('textFromPageHtml', () => {
     expect(text).toContain('Kolkata');
     expect(text).not.toContain('Contact');
     expect(text).not.toContain('does not support audio playback');
+  });
+
+  it('leaves the honeypot out of the searchable text', () => {
+    const text = textFromPageHtml(`
+      <main>
+        <p>Write about a concert.</p>
+        <p class="form-honeypot">Leave this field empty</p>
+      </main>
+    `);
+
+    expect(text).toContain('concert');
+    expect(text).not.toContain('Leave this field empty');
   });
 });
 
@@ -653,6 +682,37 @@ describe('initYoutubeEmbeds', () => {
     document.querySelector('.video-play-btn').click();
 
     expect(document.querySelector('iframe').src).toContain('start=111');
+  });
+
+  it('leaves a frame alone when it has no play button', () => {
+    document.body.innerHTML = '<div class="video-lazy" data-youtube-id="abc123"></div>';
+
+    initYoutubeEmbeds();
+
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(document.querySelector('.video-lazy').dataset.youtubeId).toBe('abc123');
+  });
+
+  it('opens a timed video at the right moment from a file URL', () => {
+    document.body.innerHTML = `
+      <div class="video-lazy" data-youtube-id="xyz789" data-youtube-start="111">
+        <button type="button" class="video-play-btn">Play</button>
+      </div>
+    `;
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { protocol: 'file:' },
+    });
+
+    initYoutubeEmbeds();
+    document.querySelector('.video-play-btn').click();
+
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://www.youtube.com/watch?v=xyz789&t=111s',
+      '_blank',
+      'noopener,noreferrer'
+    );
   });
 
   it('opens YouTube in a new tab when running from a file URL', () => {

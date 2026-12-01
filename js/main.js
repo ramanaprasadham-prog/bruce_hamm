@@ -1,6 +1,8 @@
 (function () {
   'use strict';
 
+  const FORMSPREE_PLACEHOLDER_ID = 'YOUR_FORMSPREE_FORM_ID';
+
   document.documentElement.classList.add('js');
 
   const yearEl = document.getElementById('year');
@@ -471,8 +473,6 @@
   }
 
   initSiteSearch();
-
-  const FORMSPREE_PLACEHOLDER_ID = 'YOUR_FORMSPREE_FORM_ID';
 
   function getFormspreeEndpoint() {
     const config = window.BruceHammSite || {};
