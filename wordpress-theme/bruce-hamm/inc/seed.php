@@ -19,6 +19,50 @@ function bruce_hamm_maybe_seed_content()
 }
 
 add_action('init', 'bruce_hamm_maybe_seed_content', 20);
+add_action('init', 'bruce_hamm_repair_biography_chapters', 25);
+add_action('init', 'bruce_hamm_repair_videos_from_page', 26);
+
+function bruce_hamm_allow_theme_markup($callback)
+{
+    $restore = false;
+    if (!current_user_can('unfiltered_html')) {
+        kses_remove_filters();
+        $restore = true;
+    }
+
+    try {
+        return $callback();
+    } finally {
+        if ($restore) {
+            kses_init_filters();
+        }
+    }
+}
+
+function bruce_hamm_repair_biography_chapters()
+{
+    if ((int) get_option('bruce_hamm_content_version') < 2 || get_option('bruce_hamm_biography_repaired')) {
+        return;
+    }
+    if (wp_doing_ajax() || wp_doing_cron() || (defined('REST_REQUEST') && REST_REQUEST)) {
+        return;
+    }
+
+    $page = get_page_by_path('biography');
+    if ($page && bruce_hamm_should_replace_biography($page->post_content)) {
+        $updated = bruce_hamm_allow_theme_markup(function () use ($page) {
+            return wp_update_post([
+                'ID' => $page->ID,
+                'post_content' => bruce_hamm_chapter_blocks(bruce_hamm_default_chapters()),
+            ], true);
+        });
+        if (is_wp_error($updated) || !$updated) {
+            return;
+        }
+    }
+
+    update_option('bruce_hamm_biography_repaired', 1);
+}
 
 function bruce_hamm_find_seeded($post_type, $key)
 {
@@ -32,6 +76,163 @@ function bruce_hamm_find_seeded($post_type, $key)
     ]);
 
     return $found ? (int) $found[0] : 0;
+}
+
+function bruce_hamm_find_video_by_youtube_id($youtube_id)
+{
+    $youtube_id = (string) $youtube_id;
+    if ($youtube_id === '' || !post_type_exists('bruce_video')) {
+        return 0;
+    }
+
+    $posts = get_posts([
+        'post_type' => 'bruce_video',
+        'post_status' => 'any',
+        'posts_per_page' => -1,
+    ]);
+    foreach ($posts as $post) {
+        if (bruce_hamm_youtube_id(get_post_meta($post->ID, 'video_url', true)) === $youtube_id) {
+            return (int) $post->ID;
+        }
+    }
+
+    return 0;
+}
+
+function bruce_hamm_extract_youtube_videos($content)
+{
+    $content = html_entity_decode((string) $content, ENT_QUOTES, 'UTF-8');
+    $content = str_replace('\\u0026', '&', $content);
+    $pattern = '~(?:youtu\.be/|youtube(?:-nocookie)?\.com/(?:watch\?(?:[^"\'\s<>]*&)?v=|embed/|shorts/|live/|v/))([A-Za-z0-9_-]{11})~i';
+    if (!preg_match_all($pattern, $content, $matches, PREG_OFFSET_CAPTURE)) {
+        return [];
+    }
+
+    $videos = [];
+    $total = count($matches[0]);
+    for ($i = 0; $i < $total; $i++) {
+        $id = $matches[1][$i][0];
+        $full = $matches[0][$i][0];
+        $offset = $matches[0][$i][1];
+        $window = substr($content, $offset, 160);
+        $start = 0;
+        if (preg_match('~[?&](?:start|t)=(\d+)~', $window, $start_match)) {
+            $start = (int) $start_match[1];
+        }
+
+        $region_end = strlen($content);
+        for ($j = $i + 1; $j < $total; $j++) {
+            if ($matches[1][$j][0] !== $id) {
+                $region_end = $matches[0][$j][1];
+                break;
+            }
+        }
+        $region = substr($content, $offset + strlen($full), max(0, $region_end - ($offset + strlen($full))));
+        $title = '';
+        if (preg_match('~<(?:figcaption|p)\b[^>]*>(.*?)</(?:figcaption|p)>~is', $region, $caption_match)) {
+            $title = trim(wp_strip_all_tags($caption_match[1]));
+        }
+
+        if (isset($videos[$id])) {
+            if ($videos[$id]['title'] === '' && $title !== '') {
+                $videos[$id]['title'] = $title;
+            }
+            if ($start > 0 && (int) $videos[$id]['start'] === 0) {
+                $videos[$id]['start'] = $start;
+            }
+            continue;
+        }
+
+        $videos[$id] = [
+            'id' => $id,
+            'title' => $title,
+            'start' => $start,
+            'url' => 'https://www.youtube.com/watch?v=' . $id,
+        ];
+    }
+
+    foreach ($videos as $id => $video) {
+        if ($videos[$id]['title'] === '') {
+            $videos[$id]['title'] = 'Bruce Hamm performance video';
+        }
+    }
+
+    return array_values($videos);
+}
+
+function bruce_hamm_repair_videos_from_page()
+{
+    if ((int) get_option('bruce_hamm_content_version') < 2 || get_option('bruce_hamm_videos_repaired')) {
+        return;
+    }
+    if (wp_doing_ajax() || wp_doing_cron() || (defined('REST_REQUEST') && REST_REQUEST)) {
+        return;
+    }
+
+    $owns_lock = add_option('bruce_hamm_videos_repair_lock', time(), '', 'no');
+    if (!$owns_lock) {
+        $locked_at = (int) get_option('bruce_hamm_videos_repair_lock');
+        if ($locked_at && (time() - $locked_at) < 120) {
+            return;
+        }
+        update_option('bruce_hamm_videos_repair_lock', time());
+        $owns_lock = true;
+    }
+
+    try {
+        $page = get_page_by_path('videos');
+        if (!$page) {
+            update_option('bruce_hamm_videos_repaired', 1);
+            return;
+        }
+
+        $extracted = bruce_hamm_extract_youtube_videos($page->post_content);
+        if (!$extracted && stripos($page->post_content, 'youtu') !== false) {
+            return;
+        }
+
+        $order = 1;
+        foreach ($extracted as $video) {
+            $existing_id = bruce_hamm_find_video_by_youtube_id($video['id']);
+            if ($existing_id) {
+                $post = get_post($existing_id);
+                if ($post && $post->post_title === 'Bruce Hamm performance video') {
+                    $update = ['ID' => $existing_id, 'menu_order' => $order];
+                    if ($video['title'] !== '' && $video['title'] !== 'Bruce Hamm performance video') {
+                        $update['post_title'] = $video['title'];
+                    }
+                    $updated = wp_update_post($update, true);
+                    if (is_wp_error($updated) || !$updated) {
+                        return;
+                    }
+                    if ((int) $video['start'] > 0) {
+                        update_post_meta($existing_id, 'video_start', (int) $video['start']);
+                    }
+                }
+            } else {
+                $post_id = wp_insert_post([
+                    'post_type' => 'bruce_video',
+                    'post_status' => 'publish',
+                    'post_title' => $video['title'],
+                    'menu_order' => $order,
+                ], true);
+                if (is_wp_error($post_id) || !$post_id) {
+                    return;
+                }
+                update_post_meta($post_id, '_bruce_seed_key', 'page-video-' . $video['id']);
+                update_post_meta($post_id, 'video_url', $video['url']);
+                update_post_meta($post_id, 'video_start', (int) $video['start']);
+            }
+            $order++;
+        }
+
+        delete_transient('bruce_hamm_search_pages');
+        update_option('bruce_hamm_videos_repaired', 1);
+    } finally {
+        if ($owns_lock) {
+            delete_option('bruce_hamm_videos_repair_lock');
+        }
+    }
 }
 
 function bruce_hamm_import_theme_file($relative, $alt = '')
@@ -107,6 +308,7 @@ function bruce_hamm_chapter_blocks($chapters)
             'heading' => $chapter['heading'],
             'text' => $chapter['text'],
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $json = str_replace('--', '\\u002d\\u002d', (string) $json);
         $html .= "<!-- wp:bruce-hamm/chapter {$json} /-->\n\n";
     }
 
@@ -232,9 +434,34 @@ function bruce_hamm_seed_editable_content()
         update_post_meta($post_id, 'album_tracks', $tracks);
     }
 
-    foreach (bruce_hamm_default_videos() as $index => $video) {
-        $key = 'video-' . ($index + 1);
-        if (bruce_hamm_find_seeded('bruce_video', $key)) {
+    $video_sources = [];
+    $videos_page = get_page_by_path('videos');
+    if ($videos_page) {
+        $video_sources = bruce_hamm_extract_youtube_videos($videos_page->post_content);
+    }
+    foreach (bruce_hamm_default_videos() as $video) {
+        $id = bruce_hamm_youtube_id($video['url']);
+        $seen = false;
+        foreach ($video_sources as $source) {
+            if ($source['id'] === $id) {
+                $seen = true;
+                break;
+            }
+        }
+        if ($seen || $id === '') {
+            continue;
+        }
+        $video_sources[] = [
+            'id' => $id,
+            'title' => $video['title'],
+            'start' => (int) $video['start'],
+            'url' => $video['url'],
+        ];
+    }
+
+    foreach ($video_sources as $index => $video) {
+        $key = 'video-' . ($video['id'] !== '' ? $video['id'] : (string) ($index + 1));
+        if (bruce_hamm_find_seeded('bruce_video', $key) || bruce_hamm_find_video_by_youtube_id($video['id'])) {
             continue;
         }
         $post_id = wp_insert_post([
@@ -244,6 +471,7 @@ function bruce_hamm_seed_editable_content()
             'menu_order' => $index + 1,
         ]);
         if (is_wp_error($post_id) || !$post_id) {
+            $failed++;
             continue;
         }
         update_post_meta($post_id, '_bruce_seed_key', $key);
@@ -267,10 +495,12 @@ function bruce_hamm_seed_editable_content()
             continue;
         }
         if ($checks[$slug]($page->post_content)) {
-            wp_update_post([
-                'ID' => $page->ID,
-                'post_content' => $content,
-            ]);
+            bruce_hamm_allow_theme_markup(function () use ($page, $content) {
+                wp_update_post([
+                    'ID' => $page->ID,
+                    'post_content' => $content,
+                ]);
+            });
         }
     }
 
@@ -312,9 +542,7 @@ function bruce_hamm_seed_editable_content()
 
     delete_transient('bruce_hamm_search_pages');
 
-    $has_photo = (bool) bruce_hamm_find_seeded('bruce_photo', 'photo-gallery-1');
-    $has_album = (bool) bruce_hamm_find_seeded('bruce_album', 'album-1');
-    if ($failed > 0 && (!$has_photo || !$has_album)) {
+    if ($failed > 0) {
         $running = false;
         return;
     }

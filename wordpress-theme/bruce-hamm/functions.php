@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BRUCE_HAMM_VERSION', '1.1.0');
+define('BRUCE_HAMM_VERSION', '1.1.2');
 
 require get_template_directory() . '/inc/template-tags.php';
 require get_template_directory() . '/inc/cpt-events.php';

@@ -106,7 +106,7 @@ add_action('save_post_bruce_event', 'bruce_hamm_save_event_meta');
 
 function bruce_hamm_get_events($upcoming = true)
 {
-    $today = gmdate('Y-m-d');
+    $today = wp_date('Y-m-d');
     $query = new WP_Query([
         'post_type' => 'bruce_event',
         'post_status' => 'publish',
@@ -127,7 +127,7 @@ function bruce_hamm_get_events($upcoming = true)
     return $query->posts;
 }
 
-function bruce_hamm_render_event_card($post)
+function bruce_hamm_render_event_card($post, $show_title = true)
 {
     $date = get_post_meta($post->ID, 'event_date', true);
     $date_display = get_post_meta($post->ID, 'event_date_display', true) ?: $date;
@@ -163,7 +163,9 @@ function bruce_hamm_render_event_card($post)
         </div>
       <?php endif; ?>
       <time class="event-date" datetime="<?php echo esc_attr($date); ?>"><?php echo esc_html($date_display); ?></time>
-      <h3 class="event-title"><?php echo esc_html(get_the_title($post)); ?></h3>
+      <?php if ($show_title) : ?>
+      <h3 class="event-title"><a href="<?php echo esc_url(get_permalink($post)); ?>"><?php echo esc_html(get_the_title($post)); ?></a></h3>
+      <?php endif; ?>
       <?php if ($venue) : ?>
         <p class="event-venue"><?php echo esc_html($venue); ?></p>
       <?php endif; ?>

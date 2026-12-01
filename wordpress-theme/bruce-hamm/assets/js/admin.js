@@ -56,20 +56,33 @@
     });
   });
 
+  function markImageFieldTouched(target) {
+    var form = target.closest('form');
+    if (!form.length || form.find('input[name="video_channel_image_touched"]').length) {
+      form.find('input[name="video_channel_image_touched"]').val('1');
+      return;
+    }
+    form.append('<input type="hidden" name="video_channel_image_touched" value="1">');
+  }
+
   $(document).on('click', '.bruce-select-image-field', function (event) {
     event.preventDefault();
     var target = $($(this).data('target'));
     var preview = $($(this).data('preview'));
     openFrame('Select image', 'image', function (file) {
       target.val(file.id);
+      markImageFieldTouched(target);
       var url = file.sizes && file.sizes.medium ? file.sizes.medium.url : file.url;
-      preview.html('<img src="' + url + '" alt="" style="max-width:240px;height:auto;">');
+      var safeUrl = String(url || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      preview.html('<img src="' + safeUrl + '" alt="" style="max-width:240px;height:auto;">');
     });
   });
 
   $(document).on('click', '.bruce-clear-image-field', function (event) {
     event.preventDefault();
-    $($(this).data('target')).val('');
+    var target = $($(this).data('target'));
+    target.val('');
+    markImageFieldTouched(target);
     $($(this).data('preview')).empty();
   });
 })(jQuery);

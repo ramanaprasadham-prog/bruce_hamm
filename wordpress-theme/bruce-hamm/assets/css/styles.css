@@ -1162,6 +1162,10 @@ main {
   align-items: start;
 }
 
+.event-list-single {
+  grid-template-columns: minmax(0, 36rem);
+}
+
 .event-card {
   padding: 1rem 1.1rem;
   background: var(--bg-surface);
@@ -1218,6 +1222,26 @@ main {
   font-size: 1.05rem;
   font-weight: 600;
   margin-bottom: 0.35rem;
+}
+
+.event-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.event-title a:hover,
+.event-title a:focus-visible {
+  color: var(--accent-bright);
+}
+
+.event-back {
+  margin-top: 1.5rem;
+}
+
+.event-back a {
+  color: var(--accent-bright);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .event-venue {
@@ -1463,8 +1487,18 @@ main {
   border-color: transparent transparent transparent var(--bg-deep);
 }
 
+.video-title {
+  margin: 0;
+  padding: 0.95rem 1.25rem 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
 .video-fallback {
-  padding: 0.85rem 1.25rem 1.1rem;
+  padding: 0.4rem 1.25rem 1.1rem;
   text-align: center;
   font-size: 0.9rem;
 }
@@ -1650,6 +1684,7 @@ main {
 .contact-form {
   display: grid;
   gap: 1.25rem;
+  position: relative;
 }
 
 .form-group label {
@@ -1689,10 +1724,14 @@ main {
 
 .form-honeypot {
   position: absolute;
-  left: -9999px;
   width: 1px;
   height: 1px;
+  padding: 0;
+  margin: -1px;
   overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .form-status {

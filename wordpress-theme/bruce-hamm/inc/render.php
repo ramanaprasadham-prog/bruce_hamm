@@ -16,7 +16,7 @@ function bruce_hamm_plain_text($content)
 function bruce_hamm_is_placeholder_content($content)
 {
     $plain = bruce_hamm_plain_text($content);
-    if ($plain === '') {
+    if ($plain === '' || strcasecmp($plain, 'Coming Soon') === 0) {
         return true;
     }
 
@@ -48,8 +48,16 @@ function bruce_hamm_should_replace_biography($content)
     if ($plain === '' || bruce_hamm_is_placeholder_content($content)) {
         return true;
     }
+    if (strpos((string) $content, 'wp:bruce-hamm/chapter') !== false) {
+        return false;
+    }
     if (strpos($plain, 'Gandha') !== false && strpos($plain, '1974') !== false) {
         return false;
+    }
+    // The biography page already in WordPress is one summary paragraph plus a photo.
+    // It is longer than the setup blurb, and it is not the chapter text the design uses.
+    if (strpos($plain, 'began studying the sitar') !== false) {
+        return true;
     }
 
     return strlen($plain) < 400;
@@ -66,6 +74,49 @@ function bruce_hamm_should_replace_lessons($content)
     }
 
     return strlen($plain) < 400;
+}
+
+function bruce_hamm_content_without_video_embeds($content)
+{
+    $content = (string) $content;
+    if (!function_exists('bruce_hamm_extract_youtube_videos')) {
+        return $content;
+    }
+    $extracted = bruce_hamm_extract_youtube_videos($content);
+    if (!$extracted) {
+        return $content;
+    }
+    $listed = bruce_hamm_videos();
+    $known = [];
+    foreach ($listed as $video) {
+        $known[$video['id']] = true;
+    }
+    foreach ($extracted as $video) {
+        if (empty($known[$video['id']])) {
+            return $content;
+        }
+    }
+
+    $content = preg_replace('~<!-- wp:(?:core-embed/[\w-]+|embed)\b(?:(?!-->).)* /-->\s*~s', '', $content);
+    $content = preg_replace('~<!-- wp:(core-embed/[\w-]+|embed)\b.*?<!-- /wp:\1 -->\s*~s', '', (string) $content);
+    $content = preg_replace('~<figure\b[^>]*\bwp-block-embed\b.*?</figure>\s*~is', '', (string) $content);
+    $content = preg_replace('~<iframe\b[^>]*youtube(?:-nocookie)?\.com/embed/.*?</iframe>\s*~is', '', (string) $content);
+    $titles = [];
+    foreach ($listed as $video) {
+        $plain = bruce_hamm_plain_text($video['title']);
+        if ($plain !== '') {
+            $titles[] = $plain;
+        }
+    }
+    $strip_matching_title = function ($matches) use ($titles) {
+        $plain = bruce_hamm_plain_text($matches[0]);
+
+        return in_array($plain, $titles, true) ? '' : $matches[0];
+    };
+    $content = preg_replace_callback('~<!-- wp:paragraph\b.*?<!-- /wp:paragraph -->\s*~s', $strip_matching_title, (string) $content);
+    $content = preg_replace_callback('~<p\b[^>]*>.*?</p>\s*~is', $strip_matching_title, (string) $content);
+
+    return (string) $content;
 }
 
 function bruce_hamm_content_ready()
@@ -86,18 +137,19 @@ function bruce_hamm_resolve_url($url)
     return bruce_hamm_asset($url);
 }
 
+function bruce_hamm_meta_or_default($post_id, $key, $default)
+{
+    if (!$post_id || !metadata_exists('post', $post_id, $key)) {
+        return $default;
+    }
+    $value = get_post_meta($post_id, $key, true);
+
+    return is_string($value) ? $value : $default;
+}
+
 function bruce_hamm_header_field($key, $default)
 {
-    $id = get_queried_object_id();
-    if (!$id) {
-        return $default;
-    }
-    $value = get_post_meta($id, $key, true);
-    if (!is_string($value) || $value === '') {
-        return $default;
-    }
-
-    return $value;
+    return bruce_hamm_meta_or_default(get_queried_object_id(), $key, $default);
 }
 
 function bruce_hamm_render_page_hero($slug)
@@ -128,6 +180,9 @@ function bruce_hamm_render_optional_intro()
         return;
     }
     $raw = get_post_field('post_content', $id);
+    if (is_page('videos')) {
+        $raw = bruce_hamm_content_without_video_embeds($raw);
+    }
     if (bruce_hamm_is_placeholder_content($raw)) {
         return;
     }
@@ -142,15 +197,7 @@ function bruce_hamm_home_field($key, $default)
     if (!$id) {
         $id = get_queried_object_id();
     }
-    if (!$id) {
-        return $default;
-    }
-    $value = get_post_meta($id, $key, true);
-    if (!is_string($value) || $value === '') {
-        return $default;
-    }
-
-    return $value;
+    return bruce_hamm_meta_or_default($id, $key, $default);
 }
 
 function bruce_hamm_render_home_lead()
@@ -658,6 +705,7 @@ function bruce_hamm_render_videos()
         echo '<button type="button" class="video-play-btn" aria-label="' . esc_attr('Play ' . $video['title']) . '">';
         echo '<img src="' . esc_url($thumb) . '" alt="' . esc_attr($video['title'] . ' thumbnail') . '" loading="lazy">';
         echo '<span class="video-play-icon" aria-hidden="true"></span></button></div>';
+        echo '<p class="video-title">' . esc_html($video['title']) . '</p>';
         echo '<p class="video-fallback"><a href="' . esc_url($watch) . '" target="_blank" rel="noopener noreferrer">Watch on YouTube</a></p>';
         echo '</article>';
     }
@@ -670,12 +718,8 @@ function bruce_hamm_channel_field($key, $default)
     if (!$page) {
         return $default;
     }
-    $value = get_post_meta($page->ID, $key, true);
-    if (!is_string($value) || $value === '') {
-        return $default;
-    }
 
-    return $value;
+    return bruce_hamm_meta_or_default($page->ID, $key, $default);
 }
 
 function bruce_hamm_render_video_channel()
@@ -685,34 +729,37 @@ function bruce_hamm_render_video_channel()
     $text = bruce_hamm_channel_field('video_channel_text', $defaults['text']);
     $url = bruce_hamm_channel_field('video_channel_url', $defaults['url']);
     $label = bruce_hamm_channel_field('video_channel_label', $defaults['label']);
-    $image_id = 0;
     $page = get_page_by_path('videos');
-    if ($page) {
-        $image_id = absint(get_post_meta($page->ID, 'video_channel_image', true));
-    }
+    $image_chosen = $page && metadata_exists('post', $page->ID, 'video_channel_image');
+    $image_id = $image_chosen ? absint(get_post_meta($page->ID, 'video_channel_image', true)) : 0;
     if ($image_id) {
         $src = (string) wp_get_attachment_image_url($image_id, 'large');
         $alt = (string) get_post_meta($image_id, '_wp_attachment_image_alt', true);
         if ($alt === '') {
             $alt = $defaults['alt'];
         }
-    } else {
+    } elseif (!$image_chosen) {
         $src = bruce_hamm_asset($defaults['image']);
         $alt = $defaults['alt'];
+    } else {
+        $src = '';
+        $alt = '';
     }
-    if ($src === '') {
+    if ($src === '' && $title === '' && $text === '' && $url === '') {
         return;
     }
     ?>
     <div class="video-channels">
       <div class="content-card reveal video-channel-card">
         <div class="video-channel-row">
+          <?php if ($src !== '') : ?>
           <figure class="video-channel-photo">
             <div class="image-frame">
               <img src="<?php echo esc_url($src); ?>" alt="<?php echo esc_attr($alt); ?>">
               <div class="frame-glow"></div>
             </div>
           </figure>
+          <?php endif; ?>
           <div class="video-channel-copy">
             <?php if ($title !== '') : ?>
               <h2 class="video-channel-title"><?php echo esc_html($title); ?></h2>

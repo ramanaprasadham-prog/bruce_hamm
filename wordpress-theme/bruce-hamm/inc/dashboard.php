@@ -365,14 +365,12 @@ function bruce_hamm_render_header_box($post)
     wp_nonce_field('bruce_hamm_page_meta', 'bruce_hamm_page_nonce');
     $headers = bruce_hamm_default_headers();
     $defaults = isset($headers[$post->post_name]) ? $headers[$post->post_name] : ['eyebrow' => '', 'subtitle' => ''];
-    $eyebrow = get_post_meta($post->ID, 'page_eyebrow', true);
-    $subtitle = get_post_meta($post->ID, 'page_subtitle', true);
-    if ($eyebrow === '') {
-        $eyebrow = $defaults['eyebrow'];
-    }
-    if ($subtitle === '') {
-        $subtitle = $defaults['subtitle'];
-    }
+    $eyebrow = metadata_exists('post', $post->ID, 'page_eyebrow')
+        ? (string) get_post_meta($post->ID, 'page_eyebrow', true)
+        : $defaults['eyebrow'];
+    $subtitle = metadata_exists('post', $post->ID, 'page_subtitle')
+        ? (string) get_post_meta($post->ID, 'page_subtitle', true)
+        : $defaults['subtitle'];
     ?>
     <p>
       <label for="page_eyebrow"><strong>Eyebrow</strong></label><br>
@@ -402,10 +400,9 @@ function bruce_hamm_render_home_box($post)
     ];
     echo '<p>The introduction under the title is the main text area. Slideshow photos are under Photos, with placement set to Homepage slideshow.</p>';
     foreach ($fields as $key => $label) {
-        $value = get_post_meta($post->ID, $key, true);
-        if ($value === '') {
-            $value = $defaults[$key];
-        }
+        $value = metadata_exists('post', $post->ID, $key)
+            ? (string) get_post_meta($post->ID, $key, true)
+            : $defaults[$key];
         echo '<p><label for="' . esc_attr($key) . '"><strong>' . esc_html($label) . '</strong></label><br>';
         echo '<input type="text" class="widefat" id="' . esc_attr($key) . '" name="' . esc_attr($key) . '" value="' . esc_attr($value) . '"></p>';
     }
@@ -428,10 +425,18 @@ function bruce_hamm_render_channel_box($post)
 {
     wp_nonce_field('bruce_hamm_page_meta', 'bruce_hamm_page_nonce');
     $defaults = bruce_hamm_default_channel();
-    $title = get_post_meta($post->ID, 'video_channel_title', true) ?: $defaults['title'];
-    $text = get_post_meta($post->ID, 'video_channel_text', true) ?: $defaults['text'];
-    $url = get_post_meta($post->ID, 'video_channel_url', true) ?: $defaults['url'];
-    $label = get_post_meta($post->ID, 'video_channel_label', true) ?: $defaults['label'];
+    $title = metadata_exists('post', $post->ID, 'video_channel_title')
+        ? (string) get_post_meta($post->ID, 'video_channel_title', true)
+        : $defaults['title'];
+    $text = metadata_exists('post', $post->ID, 'video_channel_text')
+        ? (string) get_post_meta($post->ID, 'video_channel_text', true)
+        : $defaults['text'];
+    $url = metadata_exists('post', $post->ID, 'video_channel_url')
+        ? (string) get_post_meta($post->ID, 'video_channel_url', true)
+        : $defaults['url'];
+    $label = metadata_exists('post', $post->ID, 'video_channel_label')
+        ? (string) get_post_meta($post->ID, 'video_channel_label', true)
+        : $defaults['label'];
     $image_id = absint(get_post_meta($post->ID, 'video_channel_image', true));
     ?>
     <p>Concert videos themselves are added under Videos. This box is the channel card at the bottom of the page.</p>
@@ -476,7 +481,7 @@ function bruce_hamm_page_hint($post)
         'biography' => 'Each chapter in the main text area is a Biography chapter block. Add another with the block inserter. Highlights are in the Highlights box. Sidebar photos are under Photos, with placement set to Biography sidebar.',
         'gallery' => 'Add and rearrange photos under Photos, with placement set to Gallery. Wide and portrait crops are set on each photo. Header lines are in Page header.',
         'music' => 'Albums, cover art, and audio files are under Music. Header lines are in Page header. Text added in the main area is shown above the albums.',
-        'videos' => 'Add a video under Videos by pasting a YouTube link. The channel card is in YouTube channel. Header lines are in Page header.',
+        'videos' => 'Add a video under Videos by pasting a YouTube link. Videos that were already embedded on this page are listed there, using the caption as the title. The channel card is in YouTube channel. Header lines are in Page header.',
         'events' => 'Add concerts under Events. Set the date, venue, description, and poster there. Header lines are in Page header.',
         'lessons' => 'Edit the lesson description in the main text area. Slideshow photos are under Photos, with placement set to Lessons slideshow. Header lines are in Page header.',
         'contact' => 'The form sends messages through Formspree. Set the form ID under Settings → Bruce Hamm. Header lines are in Page header. Text added in the main area is shown above the form.',
@@ -549,6 +554,9 @@ function bruce_hamm_save_album_meta($post_id)
         $title = sanitize_text_field($title);
         $meta = sanitize_text_field(isset($metas[$index]) ? $metas[$index] : '');
         $audio_id = absint(isset($audios[$index]) ? $audios[$index] : 0);
+        if ($audio_id && get_post_type($audio_id) !== 'attachment') {
+            $audio_id = 0;
+        }
         $duration = sanitize_text_field(isset($durations[$index]) ? $durations[$index] : '');
         if ($title === '' && $meta === '' && !$audio_id && $duration === '') {
             continue;
@@ -632,7 +640,12 @@ function bruce_hamm_save_page_meta($post_id)
         update_post_meta($post_id, 'video_channel_url', esc_url_raw(wp_unslash($_POST['video_channel_url'])));
     }
     if (isset($_POST['video_channel_image'])) {
-        update_post_meta($post_id, 'video_channel_image', absint(wp_unslash($_POST['video_channel_image'])));
+        $image_id = absint(wp_unslash($_POST['video_channel_image']));
+        $image_existed = metadata_exists('post', $post_id, 'video_channel_image');
+        $image_touched = !empty($_POST['video_channel_image_touched']);
+        if ($image_id || $image_existed || $image_touched) {
+            update_post_meta($post_id, 'video_channel_image', $image_id);
+        }
     }
 }
 
