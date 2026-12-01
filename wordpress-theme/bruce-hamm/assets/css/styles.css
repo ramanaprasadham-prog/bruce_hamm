@@ -1622,6 +1622,30 @@ main {
   margin-bottom: 0;
 }
 
+.content-card a:not(.btn),
+.bio-block a,
+.hero-lead a {
+  color: var(--accent-bright);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hero-lead p {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  max-width: none;
+  margin: 0;
+}
+
+.page-intro {
+  margin-bottom: 2rem;
+}
+
+.bio-narrative > p:empty {
+  display: none;
+}
+
 /* Contact form */
 .contact-form {
   display: grid;

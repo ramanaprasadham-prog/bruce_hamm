@@ -250,14 +250,20 @@
 
   const FORMSPREE_PLACEHOLDER_ID = 'YOUR_FORMSPREE_FORM_ID';
 
-  function getFormspreeEndpoint() {
+  function getFormspreeEndpoint(form) {
     const config = window.BruceHammSite || {};
     const formId = config.formspreeFormId;
-    if (!formId || formId === FORMSPREE_PLACEHOLDER_ID) return null;
-    if (formId.includes('@')) {
-      return `https://formspree.io/${encodeURIComponent(formId)}`;
+    if (formId && formId !== FORMSPREE_PLACEHOLDER_ID) {
+      if (String(formId).includes('@')) {
+        return `https://formspree.io/${encodeURIComponent(formId)}`;
+      }
+      return `https://formspree.io/f/${formId}`;
     }
-    return `https://formspree.io/f/${formId}`;
+    const action = form && form.getAttribute('action');
+    if (action && action.indexOf('formspree.io/') !== -1 && action.indexOf(FORMSPREE_PLACEHOLDER_ID) === -1) {
+      return action;
+    }
+    return null;
   }
 
   function setContactFormStatus(form, type, message) {
@@ -272,7 +278,7 @@
     const form = document.querySelector('.contact-form');
     if (!form) return;
 
-    const endpoint = getFormspreeEndpoint();
+    const endpoint = getFormspreeEndpoint(form);
     if (endpoint) {
       form.action = endpoint;
     }
@@ -280,11 +286,12 @@
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
 
-      if (!getFormspreeEndpoint()) {
+      if (!getFormspreeEndpoint(form)) {
         setContactFormStatus(
           form,
           'error',
-          'This form is not configured yet. Add your Formspree form ID in js/site-config.js.'
+          (window.BruceHammSite && window.BruceHammSite.formspreeHelp) ||
+            'This form is not configured yet. Add the Formspree form ID under Settings → Bruce Hamm.'
         );
         return;
       }
@@ -307,10 +314,13 @@
           setContactFormStatus(form, 'success', 'Thank you — your message has been sent.');
         } else {
           const data = await response.json().catch(() => ({}));
+          const fieldError = data.errors && data.errors[0] && data.errors[0].message;
           const message =
-            typeof data.error === 'string'
-              ? data.error
-              : 'Something went wrong. Please try again or email Bruce directly.';
+            typeof fieldError === 'string'
+              ? fieldError
+              : typeof data.error === 'string'
+                ? data.error
+                : 'Something went wrong. Please try again or email Bruce directly.';
           setContactFormStatus(form, 'error', message);
         }
       } catch {

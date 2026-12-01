@@ -42,6 +42,11 @@ function bruce_hamm_nav_class($slug)
 
 function bruce_hamm_search_pages()
 {
+    $cached = get_transient('bruce_hamm_search_pages');
+    if (is_array($cached)) {
+        return $cached;
+    }
+
     $pages = [
         [
             'title' => 'Home',
@@ -88,6 +93,14 @@ function bruce_hamm_search_pages()
 
     $results = [];
     foreach ($pages as $page) {
+        $slug = empty($page['slug']) ? 'home' : $page['slug'];
+        if (function_exists('bruce_hamm_search_blob')) {
+            $blob = bruce_hamm_search_blob($slug);
+            if ($blob !== '') {
+                $page['keywords'] .= ' ' . $blob;
+            }
+        }
+
         if (empty($page['slug'])) {
             $results[] = $page;
             continue;
@@ -100,6 +113,8 @@ function bruce_hamm_search_pages()
             'keywords' => $page['keywords'],
         ];
     }
+
+    set_transient('bruce_hamm_search_pages', $results, HOUR_IN_SECONDS);
 
     return $results;
 }

@@ -53,12 +53,17 @@ function bruce_hamm_render_event_meta_box($post)
 
     echo '<p>Use the editor for the event description. Featured image can also be used as the poster.</p>';
     foreach ($fields as $key => $field) {
+        $input_type = 'event_date' === $key ? 'date' : 'text';
         printf(
-            '<p><label for="%1$s"><strong>%2$s</strong></label><br><input type="text" class="widefat" id="%1$s" name="%1$s" value="%3$s"></p>',
+            '<p><label for="%1$s"><strong>%2$s</strong></label><br><input type="%4$s" class="widefat" id="%1$s" name="%1$s" value="%3$s"></p>',
             esc_attr($key),
             esc_html($field[0]),
-            esc_attr($field[1])
+            esc_attr($field[1]),
+            esc_attr($input_type)
         );
+        if ('event_poster' === $key) {
+            echo '<p><button type="button" class="button bruce-select-poster">Choose poster from the Media Library</button></p>';
+        }
     }
 }
 

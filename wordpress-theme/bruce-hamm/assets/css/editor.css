@@ -1,0 +1,21 @@
+.bruce-chapter-editor {
+  padding: 12px 0 4px;
+}
+
+.bruce-chapter-label {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.bruce-chapter-editor label {
+  display: block;
+  margin-top: 12px;
+  font-weight: 600;
+}
+
+.bruce-chapter-editor input,
+.bruce-chapter-editor textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}

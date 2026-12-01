@@ -3,10 +3,14 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BRUCE_HAMM_VERSION', '1.0.0');
+define('BRUCE_HAMM_VERSION', '1.1.0');
 
 require get_template_directory() . '/inc/template-tags.php';
 require get_template_directory() . '/inc/cpt-events.php';
+require get_template_directory() . '/inc/defaults.php';
+require get_template_directory() . '/inc/render.php';
+require get_template_directory() . '/inc/dashboard.php';
+require get_template_directory() . '/inc/seed.php';
 require get_template_directory() . '/inc/setup.php';
 
 function bruce_hamm_theme_setup()
@@ -44,7 +48,8 @@ function bruce_hamm_enqueue_assets()
     );
 
     wp_localize_script('bruce-hamm', 'BruceHammSite', [
-        'formspreeFormId' => apply_filters('bruce_hamm_formspree_id', 'maqgqnee'),
+        'formspreeFormId' => bruce_hamm_formspree_id(),
+        'formspreeHelp' => 'This form is not configured yet. Add the Formspree form ID under Settings → Bruce Hamm.',
         'searchPages' => bruce_hamm_search_pages(),
     ]);
 }

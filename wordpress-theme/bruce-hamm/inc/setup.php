@@ -7,6 +7,7 @@ function bruce_hamm_activate_theme()
 {
     bruce_hamm_create_pages();
     bruce_hamm_seed_events();
+    bruce_hamm_seed_editable_content();
 
     if (!get_option('permalink_structure')) {
         update_option('permalink_structure', '/%postname%/');

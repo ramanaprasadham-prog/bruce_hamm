@@ -1,14 +1,9 @@
 <?php get_header(); ?>
 <main>
-  <section class="page-hero">
-    <div class="page-hero-inner">
-      <p class="eyebrow reveal">Live Performances</p>
-      <h1 class="page-title reveal">Events</h1>
-      <p class="page-subtitle reveal">Concerts, appearances, and performances — upcoming and past.</p>
-    </div>
-  </section>
+  <?php bruce_hamm_render_page_hero('events'); ?>
 
   <section class="page-content page-content-wide">
+    <?php bruce_hamm_render_optional_intro(); ?>
     <div class="events-section reveal">
       <h2 class="events-section-title">Upcoming Events</h2>
       <div id="events-upcoming" aria-live="polite">
