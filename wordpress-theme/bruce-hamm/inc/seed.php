@@ -99,6 +99,27 @@ function bruce_hamm_find_video_by_youtube_id($youtube_id)
     return 0;
 }
 
+function bruce_hamm_youtube_start_seconds($url)
+{
+    $url = html_entity_decode((string) $url, ENT_QUOTES, 'UTF-8');
+    if (!preg_match('~[?&#](?:start|t)=([^&#\s"\']+)~', $url, $match)) {
+        return 0;
+    }
+    $value = strtolower($match[1]);
+    if (preg_match('~^\d+$~', $value)) {
+        return (int) $value;
+    }
+    if ($value === '' || !preg_match('~^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$~', $value, $parts)) {
+        return 0;
+    }
+
+    $hours = isset($parts[1]) ? (int) $parts[1] : 0;
+    $minutes = isset($parts[2]) ? (int) $parts[2] : 0;
+    $seconds = isset($parts[3]) ? (int) $parts[3] : 0;
+
+    return ($hours * 3600) + ($minutes * 60) + $seconds;
+}
+
 function bruce_hamm_extract_youtube_videos($content)
 {
     $content = html_entity_decode((string) $content, ENT_QUOTES, 'UTF-8');
@@ -114,11 +135,12 @@ function bruce_hamm_extract_youtube_videos($content)
         $id = $matches[1][$i][0];
         $full = $matches[0][$i][0];
         $offset = $matches[0][$i][1];
-        $window = substr($content, $offset, 160);
-        $start = 0;
-        if (preg_match('~[?&](?:start|t)=(\d+)~', $window, $start_match)) {
-            $start = (int) $start_match[1];
+        $tail = substr($content, $offset, 300);
+        $url_piece = $full;
+        if (preg_match('~^[^\s"\'<>]+~', $tail, $url_match)) {
+            $url_piece = $url_match[0];
         }
+        $start = bruce_hamm_youtube_start_seconds($url_piece);
 
         $region_end = strlen($content);
         for ($j = $i + 1; $j < $total; $j++) {
@@ -175,7 +197,10 @@ function bruce_hamm_repair_videos_from_page()
         if ($locked_at && (time() - $locked_at) < 120) {
             return;
         }
-        update_option('bruce_hamm_videos_repair_lock', time());
+        delete_option('bruce_hamm_videos_repair_lock');
+        if (!add_option('bruce_hamm_videos_repair_lock', time(), '', 'no')) {
+            return;
+        }
         $owns_lock = true;
     }
 

@@ -19,6 +19,9 @@ function bruce_hamm_current_slug()
     if (is_front_page()) {
         return 'home';
     }
+    if (is_singular('bruce_event')) {
+        return 'events';
+    }
 
     $object = get_queried_object();
     if ($object instanceof WP_Post) {

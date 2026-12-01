@@ -16,7 +16,7 @@ function bruce_hamm_plain_text($content)
 function bruce_hamm_is_placeholder_content($content)
 {
     $plain = bruce_hamm_plain_text($content);
-    if ($plain === '' || strcasecmp($plain, 'Coming Soon') === 0) {
+    if ($plain === '') {
         return true;
     }
 
@@ -182,6 +182,9 @@ function bruce_hamm_render_optional_intro()
     $raw = get_post_field('post_content', $id);
     if (is_page('videos')) {
         $raw = bruce_hamm_content_without_video_embeds($raw);
+    }
+    if (is_page('events') && strcasecmp(bruce_hamm_plain_text($raw), 'Coming Soon') === 0) {
+        return;
     }
     if (bruce_hamm_is_placeholder_content($raw)) {
         return;
